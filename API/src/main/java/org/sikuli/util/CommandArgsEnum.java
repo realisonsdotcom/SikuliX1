@@ -62,7 +62,12 @@ public enum CommandArgsEnum {
 	/**
 	 * allow multiple IDE
 	 */
-	APPDATA("appdata", "a", "appdata path", "path for SikuliX appdata", true);
+	APPDATA("appdata", "a", "appdata path", "path for SikuliX appdata", true),
+
+	/**
+	 * JSON output format
+	 */
+	JSON("json", "j", null, "output results in JSON format");
 
 	/**
 	 * Longname of the parameter

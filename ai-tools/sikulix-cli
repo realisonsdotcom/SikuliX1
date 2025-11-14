@@ -1,0 +1,367 @@
+#!/usr/bin/env bash
+#
+# SikuliX AI-friendly CLI wrapper
+# Copyright (c) 2025 - MIT License
+#
+# This script provides a simplified, AI-friendly interface to SikuliX
+# with structured JSON output and easier command-line usage.
+
+set -e
+
+# Configuration
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SIKULIX_JAR="${SIKULIX_JAR:-sikulix.jar}"
+JAVA_CMD="${JAVA_CMD:-java}"
+OUTPUT_FORMAT="${SIKULIX_OUTPUT_FORMAT:-text}"
+
+# Colors for output (disabled if OUTPUT_FORMAT=json)
+if [[ "$OUTPUT_FORMAT" != "json" ]]; then
+    RED='\033[0;31m'
+    GREEN='\033[0;32m'
+    YELLOW='\033[1;33m'
+    BLUE='\033[0;34m'
+    NC='\033[0m' # No Color
+else
+    RED=''
+    GREEN=''
+    YELLOW=''
+    BLUE=''
+    NC=''
+fi
+
+# Helper functions
+log_info() {
+    if [[ "$OUTPUT_FORMAT" != "json" ]]; then
+        echo -e "${BLUE}[INFO]${NC} $*" >&2
+    fi
+}
+
+log_success() {
+    if [[ "$OUTPUT_FORMAT" != "json" ]]; then
+        echo -e "${GREEN}[SUCCESS]${NC} $*" >&2
+    fi
+}
+
+log_error() {
+    if [[ "$OUTPUT_FORMAT" != "json" ]]; then
+        echo -e "${RED}[ERROR]${NC} $*" >&2
+    fi
+}
+
+log_warn() {
+    if [[ "$OUTPUT_FORMAT" != "json" ]]; then
+        echo -e "${YELLOW}[WARN]${NC} $*" >&2
+    fi
+}
+
+# JSON output helper
+json_output() {
+    local status="$1"
+    local exit_code="$2"
+    local message="$3"
+    local data="$4"
+
+    cat <<EOF
+{
+  "status": "$status",
+  "exitCode": $exit_code,
+  "timestamp": "$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ")",
+  "message": "$message",
+  "data": $data
+}
+EOF
+}
+
+# Check if JAR exists
+check_jar() {
+    if [[ ! -f "$SIKULIX_JAR" ]]; then
+        log_error "SikuliX JAR not found: $SIKULIX_JAR"
+        log_error "Set SIKULIX_JAR environment variable or place sikulix.jar in current directory"
+        exit 1
+    fi
+}
+
+# Check Java version
+check_java() {
+    if ! command -v "$JAVA_CMD" &> /dev/null; then
+        log_error "Java not found. Please install Java 11 or later."
+        exit 1
+    fi
+
+    java_version=$("$JAVA_CMD" -version 2>&1 | awk -F '"' '/version/ {print $2}')
+    log_info "Using Java version: $java_version"
+}
+
+# Show usage
+usage() {
+    cat <<EOF
+SikuliX AI-friendly CLI wrapper
+
+USAGE:
+    sikulix-cli [OPTIONS] <COMMAND> [ARGS]
+
+COMMANDS:
+    run <script>              Run a SikuliX script
+    server <ip:port>          Start SikuliX server
+    build-date                Show build date
+    version                   Show version info
+    help                      Show this help
+
+RUN OPTIONS:
+    -c, --console             Output to console
+    -d, --debug <level>       Debug level (1-3)
+    -q, --quiet              Quiet mode
+    -v, --verbose            Verbose mode
+    -f, --logfile <file>     Log file path
+    -u, --userlog <file>     User log file path
+    --json                   Output in JSON format
+
+SERVER OPTIONS:
+    -g, --groups <file>      Groups configuration file
+    -x, --xtras <file>       Extra options file
+
+ENVIRONMENT VARIABLES:
+    SIKULIX_JAR              Path to SikuliX JAR file (default: sikulix.jar)
+    JAVA_CMD                 Java command (default: java)
+    SIKULIX_OUTPUT_FORMAT    Output format: text|json (default: text)
+
+EXAMPLES:
+    # Run a script with console output
+    sikulix-cli run test.sikuli --console
+
+    # Run with JSON output
+    sikulix-cli run test.sikuli --console --json
+
+    # Start server
+    sikulix-cli server localhost:50001
+
+    # Run with debug logging
+    sikulix-cli run test.sikuli -c -d 2 -f debug.log
+
+    # Use environment variable for JSON output
+    SIKULIX_OUTPUT_FORMAT=json sikulix-cli run test.sikuli -c
+
+EOF
+}
+
+# Parse global options
+parse_options() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --json)
+                OUTPUT_FORMAT="json"
+                shift
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+}
+
+# Execute SikuliX command
+execute_sikulix() {
+    local start_time=$(date +%s.%N)
+    local temp_log=$(mktemp)
+    local exit_code=0
+
+    if [[ "$OUTPUT_FORMAT" == "json" ]]; then
+        # Capture output and exit code
+        set +e
+        "$JAVA_CMD" -jar "$SIKULIX_JAR" "$@" > "$temp_log" 2>&1
+        exit_code=$?
+        set -e
+
+        local end_time=$(date +%s.%N)
+        local duration=$(echo "$end_time - $start_time" | bc)
+
+        # Read output
+        local output=$(cat "$temp_log" | jq -Rs .)
+
+        # Generate JSON response
+        if [[ $exit_code -eq 0 ]]; then
+            json_output "success" "$exit_code" "Command executed successfully" "{\"output\": $output, \"duration\": $duration}"
+        else
+            json_output "error" "$exit_code" "Command failed" "{\"output\": $output, \"duration\": $duration}"
+        fi
+
+        rm -f "$temp_log"
+        return $exit_code
+    else
+        # Normal execution
+        "$JAVA_CMD" -jar "$SIKULIX_JAR" "$@"
+        exit_code=$?
+
+        if [[ $exit_code -eq 0 ]]; then
+            log_success "Command completed successfully"
+        else
+            log_error "Command failed with exit code: $exit_code"
+        fi
+
+        return $exit_code
+    fi
+}
+
+# Command handlers
+cmd_run() {
+    local script=""
+    local args=()
+
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            -c|--console)
+                args+=("--console")
+                shift
+                ;;
+            -d|--debug)
+                args+=("--debug" "$2")
+                shift 2
+                ;;
+            -q|--quiet)
+                args+=("--quiet")
+                shift
+                ;;
+            -v|--verbose)
+                args+=("--verbose")
+                shift
+                ;;
+            -f|--logfile)
+                args+=("--logfile" "$2")
+                shift 2
+                ;;
+            -u|--userlog)
+                args+=("--userlog" "$2")
+                shift 2
+                ;;
+            --json)
+                OUTPUT_FORMAT="json"
+                shift
+                ;;
+            -*)
+                log_error "Unknown option: $1"
+                usage
+                exit 1
+                ;;
+            *)
+                script="$1"
+                shift
+                break
+                ;;
+        esac
+    done
+
+    if [[ -z "$script" ]]; then
+        log_error "Script path required"
+        usage
+        exit 1
+    fi
+
+    log_info "Running script: $script"
+    execute_sikulix --run "$script" "${args[@]}" "$@"
+}
+
+cmd_server() {
+    local listen_addr="${1:-localhost:50001}"
+    local args=()
+    shift || true
+
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            -g|--groups)
+                args+=("--groups" "$2")
+                shift 2
+                ;;
+            -x|--xtras)
+                args+=("--xtras" "$2")
+                shift 2
+                ;;
+            --json)
+                OUTPUT_FORMAT="json"
+                shift
+                ;;
+            *)
+                log_error "Unknown option: $1"
+                usage
+                exit 1
+                ;;
+        esac
+    done
+
+    log_info "Starting SikuliX server on $listen_addr"
+    execute_sikulix --server "$listen_addr" "${args[@]}"
+}
+
+cmd_build_date() {
+    execute_sikulix buildDate
+}
+
+cmd_version() {
+    check_jar
+    check_java
+
+    if [[ "$OUTPUT_FORMAT" == "json" ]]; then
+        local build_date=$("$JAVA_CMD" -jar "$SIKULIX_JAR" buildDate 2>/dev/null || echo "unknown")
+        json_output "success" 0 "Version information" "{\"jar\": \"$SIKULIX_JAR\", \"buildDate\": \"$build_date\", \"java\": \"$("$JAVA_CMD" -version 2>&1 | head -n1)\"}"
+    else
+        echo "SikuliX CLI Wrapper"
+        echo "JAR: $SIKULIX_JAR"
+        echo -n "Build date: "
+        "$JAVA_CMD" -jar "$SIKULIX_JAR" buildDate 2>/dev/null || echo "unknown"
+        echo "Java: $("$JAVA_CMD" -version 2>&1 | head -n1)"
+    fi
+}
+
+# Main
+main() {
+    if [[ $# -eq 0 ]]; then
+        usage
+        exit 0
+    fi
+
+    # Parse global options first
+    parse_options "$@"
+
+    # Re-parse to get command
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --json)
+                shift
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    local command="$1"
+    shift || true
+
+    check_jar
+    check_java
+
+    case "$command" in
+        run)
+            cmd_run "$@"
+            ;;
+        server)
+            cmd_server "$@"
+            ;;
+        build-date|buildDate)
+            cmd_build_date
+            ;;
+        version|--version|-v)
+            cmd_version
+            ;;
+        help|--help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            log_error "Unknown command: $command"
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
