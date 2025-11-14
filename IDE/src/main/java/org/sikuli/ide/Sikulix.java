@@ -51,6 +51,11 @@ public class Sikulix {
       System.exit(0);
     }
 
+    // Enable JSON mode if requested
+    if (Commons.hasArg("j") || Commons.hasArg("json")) {
+      org.sikuli.util.JSONOutput.enableJSONMode();
+    }
+
     Commons.initOptions();
 
     Commons.globals().setOption("SX_LOCALE", SikuliIDEI18N.getLocaleShow());
@@ -91,10 +96,30 @@ public class Sikulix {
         }
       });
       String[] scripts = Runner.resolveRelativeFiles(Commons.getArgs("r"));
+      long startTime = System.currentTimeMillis();
       int exitCode = Runner.runScripts(scripts, Commons.getUserArgs(), new IRunner.Options());
+      long duration = System.currentTimeMillis() - startTime;
+
       if (exitCode > 255) {
         exitCode = 254;
       }
+
+      // Output JSON if requested
+      if (org.sikuli.util.JSONOutput.isJSONMode()) {
+        java.util.Map<String, Object> data = new java.util.HashMap<>();
+        data.put("scripts", scripts);
+        data.put("duration", duration);
+
+        if (exitCode == 0) {
+          String response = org.sikuli.util.JSONOutput.success("Script execution completed successfully", exitCode, data);
+          org.sikuli.util.JSONOutput.printAndExit(response, exitCode);
+        } else {
+          data.put("failedScript", scripts.length > 0 ? scripts[0] : "unknown");
+          String response = org.sikuli.util.JSONOutput.error("Script execution failed", exitCode, data);
+          org.sikuli.util.JSONOutput.printAndExit(response, exitCode);
+        }
+      }
+
       RunTime.terminate(exitCode, "");
     }
 
