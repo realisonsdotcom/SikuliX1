@@ -56,9 +56,16 @@ public abstract class AbstractLocalFileScriptRunner extends AbstractRunner {
 
 	public void checkAndSetConsole() {
 		if (!consoleChecked()) {
-			setConsole(SikulixIDE.get().getConsole());
+			// Only set IDE console if display is enabled
+			if (org.sikuli.ide.Sikulix.shouldUseDisplay()) {
+				try {
+					setConsole(SikulixIDE.get().getConsole());
+				} catch (java.awt.HeadlessException e) {
+					// Ignore - running in headless/CLI mode
+				}
+			}
 			consoleChecked(true);
 		}
-		
+
 	}
 }

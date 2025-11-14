@@ -96,7 +96,14 @@ public class JythonRunner extends AbstractLocalFileScriptRunner {
         interpreterVersion = "could not be evaluated";
       }
       Commons.startLog(3, "Jython ready: version %s (%4.1f sec)", interpreterVersion, Commons.getSinceStart());
-      SikulixIDE.showAfterStart();
+      // Only show IDE if display is enabled
+      if (org.sikuli.ide.Sikulix.shouldUseDisplay()) {
+        try {
+          SikulixIDE.showAfterStart();
+        } catch (java.awt.HeadlessException e) {
+          // Ignore - running in headless/CLI mode
+        }
+      }
     }
   }
 
