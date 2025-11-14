@@ -29,13 +29,20 @@ public class Highlight extends JFrame {
   static List<Highlight> highlights = new ArrayList<>();
 
   static {
-    GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
-    GraphicsDevice gd = ge.getDefaultScreenDevice();
-    gdW = gd.getDefaultConfiguration().getBounds().getWidth();
-    gdH = gd.getDefaultConfiguration().getBounds().getHeight();
-    hasTL = gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.TRANSLUCENT);
-    hasPPTL = gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT);
-    hasPPTP = gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
+    // Only initialize graphics device if not in headless mode
+    if (!GraphicsEnvironment.isHeadless()) {
+      try {
+        GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
+        GraphicsDevice gd = ge.getDefaultScreenDevice();
+        gdW = gd.getDefaultConfiguration().getBounds().getWidth();
+        gdH = gd.getDefaultConfiguration().getBounds().getHeight();
+        hasTL = gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.TRANSLUCENT);
+        hasPPTL = gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT);
+        hasPPTP = gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
+      } catch (java.awt.HeadlessException e) {
+        // Ignore - running in headless mode
+      }
+    }
   }
 
   int side = 70;

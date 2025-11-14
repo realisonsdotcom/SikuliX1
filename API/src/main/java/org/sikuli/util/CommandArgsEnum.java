@@ -67,7 +67,12 @@ public enum CommandArgsEnum {
 	/**
 	 * JSON output format
 	 */
-	JSON("json", "j", null, "output results in JSON format");
+	JSON("json", "j", null, "output results in JSON format"),
+
+	/**
+	 * Run without display/GUI (headless mode)
+	 */
+	NODISPLAY("no-display", "n", null, "run without GUI/display (CLI mode only)");
 
 	/**
 	 * Longname of the parameter

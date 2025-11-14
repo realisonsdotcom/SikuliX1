@@ -26,6 +26,16 @@ public class Sikulix {
   static SXDialog ideSplash = null;
   static int waitStart = 0;
 
+  /**
+   * Check if display/GUI should be used
+   * @return false if running in headless mode or --no-display flag is set
+   */
+  public static boolean shouldUseDisplay() {
+    return !java.awt.GraphicsEnvironment.isHeadless()
+        && !Commons.hasOption(NODISPLAY)
+        && !Boolean.getBoolean("sikuli.DisableDisplay");
+  }
+
   public static void stopSplash() {
     if (waitStart > 0) {
       try {
@@ -86,15 +96,27 @@ public class Sikulix {
     //TODO autoCheckUpdate();
 
     if (Commons.hasOption(RUN)) {
-      HotkeyManager.getInstance().addHotkey("Abort", new HotkeyListener() {
-        @Override
-        public void hotkeyPressed(HotkeyEvent e) {
-          if (Commons.hasOption(RUN)) {
-            Runner.abortAll();
-            RunTime.terminate(254, "AbortKey was pressed: aborting all running scripts");
-          }
+      // Only register hotkey if display is enabled and hotkeys are not disabled
+      // This allows CLI mode to work without X11/GUI dependencies
+      boolean enableHotkeys = shouldUseDisplay()
+          && !Boolean.getBoolean("sikuli.DisableHotkeys");
+
+      if (enableHotkeys) {
+        try {
+          HotkeyManager.getInstance().addHotkey("Abort", new HotkeyListener() {
+            @Override
+            public void hotkeyPressed(HotkeyEvent e) {
+              if (Commons.hasOption(RUN)) {
+                Runner.abortAll();
+                RunTime.terminate(254, "AbortKey was pressed: aborting all running scripts");
+              }
+            }
+          });
+        } catch (Exception e) {
+          Debug.log(3, "HotkeyManager: Could not register abort hotkey: %s", e.getMessage());
         }
-      });
+      }
+
       String[] scripts = Runner.resolveRelativeFiles(Commons.getArgs("r"));
       long startTime = System.currentTimeMillis();
       int exitCode = Runner.runScripts(scripts, Commons.getUserArgs(), new IRunner.Options());
@@ -126,6 +148,12 @@ public class Sikulix {
     if (Commons.hasOption(SERVER)) {
       SikulixServer.run();
       RunTime.terminate();
+    }
+
+    // Only start IDE GUI if display is enabled
+    if (!shouldUseDisplay()) {
+      // CLI mode - terminate after completing RUN or SERVER commands
+      RunTime.terminate(0, "");
     }
 
     Commons.startLog(1, "IDE starting (%4.1f)", Commons.getSinceStart());
